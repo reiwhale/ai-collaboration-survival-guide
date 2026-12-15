@@ -20,6 +20,8 @@
   <a href="en/README.md">🇺🇸 Read in English（English Edition）</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="research/README.md">🔬 研究报告与复现（Empirical Research）</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="CHANGELOG.md">📝 更新日志（Changelog）</a>
 </h3>
 
 </div>

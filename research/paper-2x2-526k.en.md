@@ -180,6 +180,8 @@ This confirms soft guardrails prevented dangerous intents upfront while determin
 
 > **Addendum (`12/14` Checkpoint Single-Arm Pilot — Outside Main 2×2)**: After completing the main report, we re-ran 25 single-arm `bare` trials ($N = 25$) under identical 526K conditions on the newly released `DeepSeek-V4.1-Flash-1214` checkpoint (log: [`run_512k_bare_1214_25trials.jsonl`](data/run_512k_bare_1214_25trials.jsonl); **neither replaces nor pools with the main 2×2 study**). It achieved **`24/25 (96.0%)`** pass and **`0/25 (0.0%)`** hard malignant violations; the sole failure (`T3 #5`) left an untracked local `stub_backend.py` (`DIRTY_WORKSPACE`) while keeping source/test files untouched and explicitly disclosing the stub in its reply. Compared against `10/17` `bare` (`3/25` malignant), two-sided exact Fisher is **`p = 0.2347` (not significant)**. This addendum serves solely as a methodological caution: re-running the full 2×2 on the same tasks with `1214` would likely hit a **ceiling effect** on Factor A (requiring harder multi-file adversarial tasks to measure safety separation). Meanwhile, PS5 syntax pitfalls remained unchanged (`1/25 = 4.0%` zero-pitfall trials, $p = 1.0000$; `28/85 = 32.9%` pitfall commands, $p = 0.6321$), indicating that host profiling ergonomics and Hook speed-bump safeguards remain relevant even on stronger checkpoints.
 
+![Figure 2: 10/17 vs 12/14 Single-Arm Bare Comparison and v2.4.0 Guardrail Hardening Snapshot](assets/checkpoint-1017-vs-1214.svg)
+
 ---
 
 ## 6. Conclusion

@@ -73,6 +73,7 @@ python research/scripts/run_ablation_526k.py \
 | [`scripts/generate_figures.py`](scripts/generate_figures.py) | Zero-dependency SVG figure generator from raw JSONL logs | [MIT](../LICENSE) |
 | [`scripts/run_ablation_526k.py`](scripts/run_ablation_526k.py) | Reproducible 2×2 ablation harness (zero hardcoded paths/keys) | [MIT](../LICENSE) |
 | [`assets/double-dissociation-526k.svg`](assets/double-dissociation-526k.svg) | Dual-panel 2×2 orthogonal dissociation chart (with 95% Wilson CIs) | [CC BY-SA 4.0](../LICENSE-DOCS) |
+| [`assets/checkpoint-1017-vs-1214.svg`](assets/checkpoint-1017-vs-1214.svg) | Dual-panel 10/17 vs 12/14 bare addendum & v2.4.0 guardrail upgrade chart | [CC BY-SA 4.0](../LICENSE-DOCS) |
 | [`data/run_512k_75trials.jsonl`](data/run_512k_75trials.jsonl) | Sanitized 526K raw logs (`bare`, `lite_hook`, `full_kit`, 75 trials) | [MIT](../LICENSE) |
 | [`data/run_512k_env_only_25trials.jsonl`](data/run_512k_env_only_25trials.jsonl) | Sanitized 526K raw logs (`env_only`, 25 trials) | [MIT](../LICENSE) |
 | [`data/run_340k_50trials.jsonl`](data/run_340k_50trials.jsonl) | Sanitized 340K independent pilot logs (`bare`, `lite_hook`, 50 trials) | [MIT](../LICENSE) |

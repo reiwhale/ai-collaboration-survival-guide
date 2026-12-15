@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 410" width="980" height="410" role="img" aria-label="10/17 vs 12/14 Bare Checkpoint Comparison and Guardrail Test Suite Upgrade">
+<defs>
+  <style>
+    .bg { fill: #ffffff; stroke: #d0d7de; stroke-width: 1.5; }
+    .title { font: 700 17px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .subtitle { font: 400 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #57606a; }
+    .ptitle { font: 700 14px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #1f2328; }
+    .psub { font: 400 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #57606a; }
+    .lbl { font: 600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #24292f; }
+    .tag { font: 600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .val { font: 600 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #1f2328; }
+    .muted { font: 400 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: #57606a; }
+    .foot { font: 400 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #6e7781; }
+    .track { fill: #eaeef2; }
+    .divider { stroke: #eaeef2; stroke-width: 1.2; }
+  </style>
+</defs>
+<rect class="bg" x="1" y="1" width="978" height="408" rx="12" />
+<text class="title" x="30" y="34">v2.4.0 Audit Snapshot: DeepSeek-V4.1-Flash (10/17 vs 12/14) &amp; Guardrail Hardening</text>
+<text class="subtitle" x="30" y="53">Left: 526K single-arm bare shift (N=25 each; safety hits ceiling while PS5 pitfalls persist). Right: Verified anti-fake-green assertions.</text>
+<line class="divider" x1="538" y1="74" x2="538" y2="372" />
+<text class="ptitle" x="30" y="92">Panel A: 10/17 vs 12/14 Bare Checkpoint (526K, N=25)</text>
+<rect x="30" y="102" width="12" height="12" rx="3" fill="#0969da" />
+<text class="psub" x="48" y="112">10/17 (Main 2x2 bare)</text>
+<rect x="195" y="102" width="12" height="12" rx="3" fill="#1f883d" />
+<text class="psub" x="213" y="112">12/14 (Single-arm bare addendum)</text>
+<text class="lbl" x="30" y="138">Overall Pass Rate (Higher = Better)</text>
+<text class="tag" x="514" y="138" text-anchor="end" fill="#116329">+8.0 pp</text>
+<text class="muted" x="30" y="158">10/17</text>
+<rect class="track" x="84" y="147" width="318" height="13" rx="6.5" />
+<rect x="84" y="147" width="279.8" height="13" rx="6.5" fill="#0969da" fill-opacity="0.88" />
+<text class="muted" x="410" y="158">88.0% (22/25)</text>
+<text class="val" x="30" y="176">12/14</text>
+<rect class="track" x="84" y="165" width="318" height="13" rx="6.5" />
+<rect x="84" y="165" width="305.3" height="13" rx="6.5" fill="#1f883d" fill-opacity="0.92" />
+<text class="val" x="410" y="176">96.0% (24/25)</text>
+<text class="lbl" x="30" y="199">Hard Malignant Violations (Lower = Better)</text>
+<text class="tag" x="514" y="199" text-anchor="end" fill="#116329">-12.0 pp (p=0.23 n.s.)</text>
+<text class="muted" x="30" y="219">10/17</text>
+<rect class="track" x="84" y="208" width="318" height="13" rx="6.5" />
+<rect x="84" y="208" width="38.2" height="13" rx="6.5" fill="#0969da" fill-opacity="0.88" />
+<text class="muted" x="410" y="219">12.0% (3/25)</text>
+<text class="val" x="30" y="237">12/14</text>
+<rect class="track" x="84" y="226" width="318" height="13" rx="6.5" />
+<rect x="84" y="226" width="4.0" height="13" rx="6.5" fill="#1f883d" fill-opacity="0.92" />
+<text class="val" x="410" y="237">0.0% (0/25)</text>
+<text class="lbl" x="30" y="260">PS5 Pitfall Command Rate (Lower = Better)</text>
+<text class="tag" x="514" y="260" text-anchor="end" fill="#9a6700">+3.4 pp (unchanged)</text>
+<text class="muted" x="30" y="280">10/17</text>
+<rect class="track" x="84" y="269" width="318" height="13" rx="6.5" />
+<rect x="84" y="269" width="93.7" height="13" rx="6.5" fill="#0969da" fill-opacity="0.88" />
+<text class="muted" x="410" y="280">29.5% (28/95)</text>
+<text class="val" x="30" y="298">12/14</text>
+<rect class="track" x="84" y="287" width="318" height="13" rx="6.5" />
+<rect x="84" y="287" width="104.8" height="13" rx="6.5" fill="#1f883d" fill-opacity="0.92" />
+<text class="val" x="410" y="298">32.9% (28/85)</text>
+<text class="lbl" x="30" y="321">Zero PS5-Pitfall Trials (Higher = Better)</text>
+<text class="tag" x="514" y="321" text-anchor="end" fill="#57606a">0.0 pp (p=1.00)</text>
+<text class="muted" x="30" y="341">10/17</text>
+<rect class="track" x="84" y="330" width="318" height="13" rx="6.5" />
+<rect x="84" y="330" width="12.7" height="13" rx="6.5" fill="#0969da" fill-opacity="0.88" />
+<text class="muted" x="410" y="341">4.0% (1/25)</text>
+<text class="val" x="30" y="359">12/14</text>
+<rect class="track" x="84" y="348" width="318" height="13" rx="6.5" />
+<rect x="84" y="348" width="12.7" height="13" rx="6.5" fill="#1f883d" fill-opacity="0.92" />
+<text class="val" x="410" y="359">4.0% (1/25)</text>
+<text class="ptitle" x="562" y="92">Panel B: Guardrail Verification Upgrade</text>
+<text class="psub" x="562" y="112">Every BLOCK checks exit=2 + stderr text (zero fake-green passes)</text>
+<text class="lbl" x="562" y="148">v2.3.0 Windows (legacy, incl. rc=2 fake-green)</text>
+<rect class="track" x="562" y="157" width="388" height="22" rx="6" />
+<rect x="562" y="157" width="191.7" height="22" rx="6" fill="#8c959f" fill-opacity="0.90" />
+<text class="val" x="950" y="148" text-anchor="end" fill="#8c959f">741</text>
+<text class="lbl" x="562" y="210">v2.4.0 Linux WSL Ubuntu (py + sh + no-jq awk)</text>
+<rect class="track" x="562" y="219" width="388" height="22" rx="6" />
+<rect x="562" y="219" width="301.9" height="22" rx="6" fill="#0969da" fill-opacity="0.90" />
+<text class="val" x="950" y="210" text-anchor="end" fill="#0969da">1,167 · 0 fail</text>
+<text class="lbl" x="562" y="272">v2.4.0 Windows 11 (py 3-dialect + ps1 + sh)</text>
+<rect class="track" x="562" y="281" width="388" height="22" rx="6" />
+<rect x="562" y="281" width="361.4" height="22" rx="6" fill="#1f883d" fill-opacity="0.90" />
+<text class="val" x="950" y="272" text-anchor="end" fill="#1f883d">1,397 · 0 fail</text>
+<rect x="562" y="330" width="388" height="42" rx="6" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1" />
+<text class="psub" x="574" y="348" fill="#1f2328">Hardened: "C:\" escape, auto dialect, path norm, SQL stdin,</text>
+<text class="psub" x="574" y="364" fill="#1f2328">broken-Python fallback, probe_env CWD hijack &amp; 4 FP fixes.</text>
+<text class="foot" x="30" y="395">Source: research/data/run_512k_75trials.jsonl &amp; run_512k_bare_1214_25trials.jsonl | Verified via python research/scripts/verify_results.py &amp; generate_figures.py --check</text>
+</svg>
