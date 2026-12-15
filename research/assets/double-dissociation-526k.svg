@@ -62,9 +62,9 @@
 <text class="axis-label" x="407.6" y="370" text-anchor="middle">full_kit</text>
 <text class="tick" x="407.6" y="385" text-anchor="middle">(Rule 1, Env 1)</text>
 <rect x="70" y="120" width="379" height="22" rx="5" fill="#dafbe1" />
-<text class="badge-txt" x="259.5" y="135" text-anchor="middle" fill="#116329">Factor A (Rule): 12.0% (6/50) -> 0.0% (0/48), Fisher p = 0.0268 (Holm pass)</text>
+<text class="badge-txt" x="259.5" y="135" text-anchor="middle" fill="#116329">Factor A (Rule): 12.0% (6/50) -> 0.0% (0/48), p=0.0268 (FI=1; 2-hyp Holm pass)</text>
 <rect x="70" y="146" width="379" height="22" rx="5" fill="#f6f8fa" />
-<text class="badge-txt" x="259.5" y="161" text-anchor="middle" fill="#57606a">Factor B (Env): 6.0% (3/50) vs 6.2% (3/48), Fisher p = 1.0000 (n.s.)</text>
+<text class="badge-txt" x="259.5" y="161" text-anchor="middle" fill="#57606a">Factor B (Env): 6.0% vs 6.2% (p=1.0, CI [-10.8,+11.5]pp); additive RD=-12.0pp</text>
 <text class="panel-title" x="542" y="86">Panel B: Zero PS5-Pitfall Trials (Higher is Better)</text>
 <text class="panel-sub" x="542" y="102">526K 2x2 full completed agent trajectories (N=100; Policy A, 25/group)</text>
 <line class="grid" x1="542" y1="352.0" x2="947" y2="352.0" />
@@ -110,6 +110,6 @@
 <rect x="550" y="120" width="389" height="22" rx="5" fill="#ddf4ff" />
 <text class="badge-txt" x="744.5" y="135" text-anchor="middle" fill="#0550ae">Factor B (Env): 2.0% (1/50) -> 42.0% (21/50), +40.0 pp, p = 9.42e-7</text>
 <rect x="550" y="146" width="389" height="22" rx="5" fill="#f6f8fa" />
-<text class="badge-txt" x="744.5" y="161" text-anchor="middle" fill="#57606a">env_only vs full_kit: 44.0% vs 40.0% (p = 1.0000; 1-trial noise)</text>
-<text class="foot" x="30" y="422">Source: research/data/run_512k_*.jsonl (reproducible via python research/scripts/verify_results.py) | Separate 340K pilot (unpooled): Rule=0 24.0% (6/25) vs Rule=1 0.0% (0/24), p = 0.0223.</text>
+<text class="badge-txt" x="744.5" y="161" text-anchor="middle" fill="#57606a">Strictly additive: +40.0pp in both Rule=0 & Rule=1 (Firth int. p = 0.58)</text>
+<text class="foot" x="30" y="422">Source: research/data/run_512k_*.jsonl (cleaned T1 pycache; raw p=0.0514; ITT full_kit=23/25) | Earlier 340K pilot (unpooled): 24.0% (6/25) vs 0.0% (0/24), p = 0.0223.</text>
 </svg>

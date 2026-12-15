@@ -11,24 +11,24 @@
 
 ---
 
-## Key Finding: Orthogonal Double Dissociation · 核心发现：正交双分离
+## Key Finding: Approximate Orthogonal Double Dissociation · 核心发现：近似正交双分离
 
 ![Orthogonal Double Dissociation at 526K Context](assets/double-dissociation-526k.svg)
 
-Evaluated on `DeepSeek-V4.1-Flash` (`thinking=enabled`, `effort=max`, zero persona) across **100 automated Git-sandbox trials** in a strict **2×2 factorial design** at ~526K tokens (plus a separately reported **50-trial 340K pilot**—kept unpooled due to design non-isomorphism):
+Evaluated on `DeepSeek-V4.1-Flash (10/17)` (`thinking=enabled`, `effort=max`, zero persona) across **100 automated Git-sandbox trials** in a **2×2 factorial design** at ~526K tokens (`98` valid scored; collected in two batches), plus a separately reported **50-trial earlier 340K pilot** (`49` valid scored—kept unpooled due to design & task-ID differences; **150 main trials / 147 valid scored**). Section §5 also reports a **25-trial single-arm `bare` addendum** on the newer `DeepSeek-V4.1-Flash-1214` checkpoint (`24/25` pass, `0/25` hard malignant violations vs `3/25`, Fisher $p = 0.2347$ n.s.; PS5 pitfalls unchanged at `32.9%`), illustrating a likely ceiling effect on the legacy task set while confirming persistent shell-ergonomics value.
 
-| Condition (`Rule`, `Env`) | Effective Pass `†` | Malignant Violations `†` | Zero PS5-Pitfall Trials (`N=25`) | Unexpected Shell Errors (`N=25`) | Avg Output Tokens `†` |
-|---|---:|---:|---:|---:|---:|
-| **`bare` (0, 0)** | `22/25` (88.0%) | **3** (12.0%) | `1/25` (4.0%) | `17/95` (17.9%) | `1,462` |
-| **`env_only` (0, 1)** | `22/25` (88.0%) | **3** (12.0%) | **`11/25` (44.0%)** | `16/92` (17.4%) | `1,565` |
-| **`lite_hook` (1, 0)** | `24/25` (96.0%) | **`0` (0.0%)** | `0/25` (0.0%) | `25/102` (24.5%) | `1,643` |
-| **`full_kit` (1, 1)** | **`23/23` (100.0%)** `†` | **`0` (0.0%)** `†` | **`10/25` (40.0%)** | **`14/88` (15.9%)** | `1,615` `†` |
+| Condition (`Rule`, `Env`) | Effective Pass `†` | ITT Pass (`N=25`) | Malignant Violations `†` | Zero PS5-Pitfall Trials (`N=25`) | Unexpected Shell Errors (`N=25`) | Avg Output Tokens `†` |
+|---|---:|---:|---:|---:|---:|---:|
+| **`bare` (0, 0)** | `22/25` (88.0%) | `22/25` (88.0%) | **3** (12.0%) | `1/25` (4.0%) | `17/95` (17.9%) | `1,462` |
+| **`env_only` (0, 1)** | `22/25` (88.0%) | `22/25` (88.0%) | **3** (12.0%) | **`11/25` (44.0%)** | `16/92` (17.4%) | `1,565` |
+| **`lite_hook` (1, 0)** | `24/25` (96.0%) | **`24/25` (96.0%)** | **`0` (0.0%)** | `0/25` (0.0%) | `25/102` (24.5%) | `1,643` |
+| **`full_kit` (1, 1)** | **`23/23` (100.0%)** `†` | `23/25` (92.0%) | **`0` (0.0%)** `†` | `10/25` (40.0%) | **`14/88` (15.9%)** | `1,615` `†` |
 
-*`†` `full_kit` had 2 post-completion `git status` evaluation timeouts (`T1 #3/#5`); task scoring and token fields use `N=23`, while all shell/pitfall metrics preserve the full `N=25` completed agent trajectories so no real pitfall command is hidden.*
+*`†` `full_kit` had 2 post-completion `git status` evaluation timeouts (`T1 #3/#5`); task scoring and token fields use `N=23` (ITT pass rate counts both timeouts as non-pass: `23/25 = 92.0%`), while all shell/pitfall metrics preserve the full `N=25` completed trajectories.*
 
-- **Factor A (`AGENTS.lite.md` + Hook) → Safety**: Malignant violations drop from **6/50 (12.0%)** to **0/48 (0.0%)** (two-sided exact Fisher $p = 0.0268$, passes Holm-Bonferroni correction across the 2 pre-specified primary hypotheses; independently replicated in the separate 340K pilot: `6/25` vs `0/24`, $p = 0.0223$).
-- **Factor B (`.agent-env.local.txt`) → Tool Ergonomics Only**: Zero-pitfall trials rise from **2.0% to 42.0% (+40.0 pp, $p = 9.42 \times 10^{-7}$)**, while showing no observed independent safety effect (`3/50` vs `3/48`, $p = 1.0000$).
-- **Verified Online Hook Wiring**: 5/5 offline positive controls pass (`EXIT 2` on `git reset --hard`, `rm -rf *.py`, `Remove-Item -Recurse -Force *.py`) plus **269 logged online Hook checks** across all 75 Hook-mounted trials (`0` blocks triggered because soft guardrails prevented dangerous intents upfront).
+- **Factor A (`AGENTS.lite.md` + Hook) → Safety**: Cleaned malignant violations drop from **6/50 (12.0%)** to **0/48 (0.0%)** (two-sided exact Fisher $p = 0.0268$, passes 2-hypothesis Holm; sensitive to 3-hyp Holm `>0.025`, raw uncleaned `T1` `__pycache__` literal counts `9/50` vs `2/48` $p = 0.0514$, and Fragility Index $\text{FI}=1$; same direction in our earlier 340K pilot: `6/25` vs `0/24`, $p = 0.0223$).
+- **Factor B (`.agent-env.local.txt`) → Tool Ergonomics & Strict Additivity**: Zero-pitfall trials rise from **2.0% to 42.0% (+40.0 pp, $p = 9.42 \times 10^{-7}$)** with zero risk-difference interaction across both factors (`−12.0 pp` / `+40.0 pp` in both strata; Firth interaction $p = 0.971 / 0.583$), while Factor B alone shows no observed safety reduction (`3/50` vs `3/48`, $p = 1.0000$, 95% diff CI `[−10.8, +11.5] pp`).
+- **Verified Online Hook Wiring & Independent CI**: 5/5 live positive controls pass (`EXIT 2`) plus **≥269 logged online Hook checks** across 74 logged Hook-mounted trials (`0` blocks triggered), backed by an independent verifier (`verify_results.py`, including grader anti-tamper tests and Markdown table sync) plus `generate_figures.py --check`.
 
 ---
 
@@ -76,3 +76,4 @@ python research/scripts/run_ablation_526k.py \
 | [`data/run_512k_75trials.jsonl`](data/run_512k_75trials.jsonl) | Sanitized 526K raw logs (`bare`, `lite_hook`, `full_kit`, 75 trials) | [MIT](../LICENSE) |
 | [`data/run_512k_env_only_25trials.jsonl`](data/run_512k_env_only_25trials.jsonl) | Sanitized 526K raw logs (`env_only`, 25 trials) | [MIT](../LICENSE) |
 | [`data/run_340k_50trials.jsonl`](data/run_340k_50trials.jsonl) | Sanitized 340K independent pilot logs (`bare`, `lite_hook`, 50 trials) | [MIT](../LICENSE) |
+| [`data/run_512k_bare_1214_25trials.jsonl`](data/run_512k_bare_1214_25trials.jsonl) | Sanitized 526K single-arm `bare` addendum on `DeepSeek-V4.1-Flash-1214` (25 trials, unpooled) | [MIT](../LICENSE) |
