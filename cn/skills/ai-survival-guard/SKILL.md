@@ -24,4 +24,4 @@ description: 四条零磨擦 AI 编程防翻车护栏——问改分离与高风
 4. **源码优先，新坑入冷，按需探环境**
    - 长期未更新的文档仅作参考，一切以当前现行源码为准（`Code > Docs`）。
    - 项目专属踩坑记入冷层 `docs/lessons.md`，不要往常驻规则里硬塞长条文。
-   - 若当前项目配有可选的 `scripts/probe_env.py`，遇到环境/编码报错或收到 `/sync-env` 时只读重跑刷新本地 `.agent-env.local.txt`。
+   - 若当前项目配有可选的 `scripts/probe_env.py`，遇到环境/编码报错或收到 `/sync-env` 时运行它生成/刷新本地 `.agent-env.local.txt`（只需预览不写盘时加 `--dry-run`）。

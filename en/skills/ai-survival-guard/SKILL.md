@@ -24,4 +24,4 @@ Apply these four guardrails across the workspace without adding process bloat or
 4. **Live Code > Stale Docs; Keep New Traps Cold**
    - Treat untouched docs as reference only and verify against live source code (`Code > Docs`).
    - Log project-specific traps in cold `docs/lessons.md` rather than bloating always-on instructions.
-   - If the workspace includes optional `scripts/probe_env.py`, run it on OS/toolchain errors or `/sync-env` to refresh local `.agent-env.local.txt`.
+   - If the workspace includes optional `scripts/probe_env.py`, run it on OS/toolchain errors or `/sync-env` to write/refresh local `.agent-env.local.txt` (pass `--dry-run` for a strictly read-only stdout preview).

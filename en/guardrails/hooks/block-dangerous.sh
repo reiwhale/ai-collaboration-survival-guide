@@ -2,9 +2,10 @@
 # PreToolUse (Bash) Hook - Destructive Command Speed Bump
 #
 # Delegates to the sibling zero-dependency Python lexer engine (block-dangerous.py)
-# when python3/python is available (fast, quote/heredoc/multi-line safe, no 64KB
-# pipe deadlock). Falls back to a portable POSIX awk engine (BSD & GNU compatible)
-# when Python is unavailable.
+# when a working python3/python runtime is available. If Python is absent OR exits
+# with an unexpected error (e.g. broken interpreter / Windows Store alias rc=49/127),
+# automatically falls back to a portable POSIX awk engine (BSD & GNU compatible)
+# rather than failing open.
 #
 # Exit codes: 2 = blocked (reason written to stderr), 0 = allowed.
 # Self-test:  bash block-dangerous.sh --test "rm -rf *.py"
@@ -14,42 +15,89 @@ set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PY_ENGINE="$SCRIPT_DIR/block-dangerous.py"
 
-# Fast path: delegate to sibling Python engine when available (unless disabled for fallback tests)
-if [[ "${GUARDRAIL_DISABLE_PYTHON:-0}" != "1" ]] && [[ -f "$PY_ENGINE" ]]; then
-  PY_BIN=""
-  if command -v python3 >/dev/null 2>&1; then
-    PY_BIN="python3"
-  elif command -v python >/dev/null 2>&1; then
-    PY_BIN="python"
-  fi
-  if [[ -n "$PY_BIN" ]]; then
-    if [[ "${1:-}" == "--test" ]]; then
-      exec "$PY_BIN" -B "$PY_ENGINE" --dialect sh --test "${2:-}"
-    else
-      exec "$PY_BIN" -B "$PY_ENGINE" --dialect sh
-    fi
-  fi
+IS_TEST_MODE=0
+TEST_CMD=""
+RAW_STDIN=""
+if [[ "${1:-}" == "--test" ]]; then
+  IS_TEST_MODE=1
+  TEST_CMD="${2:-}"
+else
+  RAW_STDIN="$(cat)"
 fi
 
-# Portable fallback path (no Python): uses jq + POSIX awk (works on both macOS BSD and GNU)
+# Fast path: delegate to sibling Python engine when a working interpreter is available.
+# Never fail-open if python exists but is broken (only accept rc=0, or rc=2 with BLOCKED BY GUARDRAIL).
+if [[ "${GUARDRAIL_DISABLE_PYTHON:-0}" != "1" ]] && [[ -f "$PY_ENGINE" ]]; then
+  for PY_CAND in python3 python; do
+    if ! command -v "$PY_CAND" >/dev/null 2>&1; then
+      continue
+    fi
+    PY_ERR_FILE="$(mktemp 2>/dev/null || echo "")"
+    if [[ "$IS_TEST_MODE" -eq 1 ]]; then
+      if [[ -n "$PY_ERR_FILE" ]]; then
+        "$PY_CAND" -B "$PY_ENGINE" --dialect sh --test "$TEST_CMD" 2>"$PY_ERR_FILE"
+        PY_RC=$?
+      else
+        "$PY_CAND" -B "$PY_ENGINE" --dialect sh --test "$TEST_CMD"
+        PY_RC=$?
+      fi
+    else
+      if [[ -n "$PY_ERR_FILE" ]]; then
+        printf '%s' "$RAW_STDIN" | "$PY_CAND" -B "$PY_ENGINE" --dialect sh 2>"$PY_ERR_FILE"
+        PY_RC=$?
+      else
+        printf '%s' "$RAW_STDIN" | "$PY_CAND" -B "$PY_ENGINE" --dialect sh
+        PY_RC=$?
+      fi
+    fi
+
+    if [[ "$PY_RC" -eq 0 ]]; then
+      [[ -n "$PY_ERR_FILE" ]] && rm -f "$PY_ERR_FILE"
+      exit 0
+    fi
+    if [[ "$PY_RC" -eq 2 ]]; then
+      if [[ -z "$PY_ERR_FILE" ]] || grep -q "BLOCKED BY GUARDRAIL" "$PY_ERR_FILE" 2>/dev/null; then
+        [[ -n "$PY_ERR_FILE" ]] && cat "$PY_ERR_FILE" >&2 && rm -f "$PY_ERR_FILE"
+        exit 2
+      fi
+    fi
+    [[ -n "$PY_ERR_FILE" ]] && rm -f "$PY_ERR_FILE"
+  done
+fi
+
+# Portable fallback path (no working Python): uses jq + POSIX awk (works on macOS BSD & GNU)
 CMD=""
-if [[ "${1:-}" == "--test" ]]; then
-  CMD="${2:-}"
+if [[ "$IS_TEST_MODE" -eq 1 ]]; then
+  CMD="$TEST_CMD"
 else
-  RAW_INPUT="$(cat)"
   if command -v jq >/dev/null 2>&1; then
-    CMD="$(printf '%s' "$RAW_INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null || true)"
-    if [[ -z "$CMD" ]] && [[ "$RAW_INPUT" != \{* ]]; then
-      CMD="$RAW_INPUT"
+    CMD="$(printf '%s' "$RAW_STDIN" | jq -r '.tool_input.command // .command // empty' 2>/dev/null || true)"
+    if [[ -z "$CMD" ]] && [[ "$RAW_STDIN" != \{* ]]; then
+      CMD="$RAW_STDIN"
+    elif [[ -z "$CMD" ]] && [[ "$RAW_STDIN" == \{* ]]; then
+      # Handle truncated JSON fallback
+      CMD="$(printf '%s' "$RAW_STDIN" | awk '
+        BEGIN { text = "" }
+        { text = (NR == 1 ? $0 : text "\n" $0) }
+        END {
+          if (match(text, /"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*/)) {
+            s = substr(text, RSTART, RLENGTH)
+            sub(/^"command"[[:space:]]*:[[:space:]]*"/, "", s)
+            sub(/"$/, "", s)
+            gsub(/\\"/, "\"", s)
+            gsub(/\\n/, "\n", s)
+            print s
+          }
+        }
+      ')"
     fi
   else
-    # Basic POSIX awk extraction for JSON {"tool_input":{"command":"..."}} or raw command
-    CMD="$(printf '%s' "$RAW_INPUT" | awk '
-      BEGIN { RS = "\0"; text = "" }
-      { text = text $0 }
+    CMD="$(printf '%s' "$RAW_STDIN" | awk '
+      BEGIN { text = "" }
+      { text = (NR == 1 ? $0 : text "\n" $0) }
       END {
         if (text ~ /^[[:space:]]*\{/) {
-          if (match(text, /"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"/)) {
+          if (match(text, /"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*/)) {
             s = substr(text, RSTART, RLENGTH)
             sub(/^"command"[[:space:]]*:[[:space:]]*"/, "", s)
             sub(/"$/, "", s)
@@ -90,31 +138,81 @@ REASON="$(printf '%s\n' "$CMD" | awk '
 
   function trim_prefix(s) {
     sub(/^[[:space:]]+/, "", s)
-    while (s ~ /^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]+[[:space:]]+|(sudo|env|command|time|nohup)[[:space:]]+)/) {
-      sub(/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]+[[:space:]]+|(sudo|env|command|time|nohup)[[:space:]]+)/, "", s)
+    while (s ~ /^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]+[[:space:]]+|(sudo|doas|env|command|time|nohup|nice|setsid|stdbuf|busybox|wsl)([[:space:]]+-[A-Za-z0-9-]+([[:space:]]+[^[:space:]]+)?)*[[:space:]]+|timeout[[:space:]]+(-[^[:space:]]+[[:space:]]+)*[^[:space:]]+[[:space:]]+|(if|then|elif|else|do)[[:space:]]+)/) {
+      sub(/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]+[[:space:]]+|(sudo|doas|env|command|time|nohup|nice|setsid|stdbuf|busybox|wsl)([[:space:]]+-[A-Za-z0-9-]+([[:space:]]+[^[:space:]]+)?)*[[:space:]]+|timeout[[:space:]]+(-[^[:space:]]+[[:space:]]+)*[^[:space:]]+[[:space:]]+|(if|then|elif|else|do)[[:space:]]+)/, "", s)
       sub(/^[[:space:]]+/, "", s)
     }
     return s
   }
 
-  function check_seg(raw_seg, clean_seg,   norm, low, rlow) {
+  function is_danger_tok(tok,   t) {
+    t = tolower(tok)
+    gsub(/^["\047]+|["\047]+$/, "", t)
+    if (t ~ /^\$\047.*\047$/) {
+      sub(/^\$\047/, "", t); sub(/\047$/, "", t)
+    }
+    if (t == "") return 0
+    if (t ~ /^([a-z]:[\/\\]*|[\/\\]+|\.[\/\\]*(\.\.?[\/\\]*)*|\.\.[\/\\]*(\.\.?[\/\\]*)*|~[a-z0-9_.-]*([\/\\]+(\.\.?[\/\\]*)*)?|\$\{?(home|pwd)\}?[\/\\]*(\.\.?[\/\\]*)*|\$\([[:space:]]*pwd[[:space:]]*\)|`[[:space:]]*pwd[[:space:]]*`)$/) return 1
+    return 0
+  }
+
+  function check_seg(raw_seg, clean_seg,   norm, low, rlow, ntok, toks, ti, tv, has_rec) {
+    if (raw_seg ~ /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]+[[:space:]]*$/) {
+      eq_pos = index(raw_seg, "=")
+      vname = substr(raw_seg, 1, eq_pos - 1); gsub(/^[[:space:]]+/, "", vname)
+      vval = substr(raw_seg, eq_pos + 1); gsub(/[[:space:]]+$/, "", vval)
+      varmap[vname] = vval
+      return ""
+    }
     norm = trim_prefix(clean_seg)
     if (norm == "") return ""
     low = tolower(norm)
     rlow = tolower(trim_prefix(raw_seg))
 
-    if (low ~ /^(rm|rmdir)[[:space:]]+.*(\*|\?)/) return "wildcard-delete"
-    if (rlow ~ /^(rm|rmdir)[[:space:]]+.*["\047][^"\047]*(\*|\?)[^"\047]*["\047]/) return "wildcard-delete"
-    if (low ~ /^rm[[:space:]]+.*-[a-z]*[rf][a-z]*[[:space:]]+(\/|~\/?|\$home\/?|\.\.?[\/\\]?)([[:space:]]|$)/) return "rm-root-or-cwd"
-    if (rlow ~ /^rm[[:space:]]+.*-[a-z]*[rf][a-z]*[[:space:]]+["\047](\/|~\/?|\$home\/?|\.\.?[\/\\]?)["\047]([[:space:]]|$)/) return "rm-root-or-cwd"
+    if (rlow ~ /^(su|bash|sh|zsh|dash|eval|ssh|cmd|powershell|pwsh)[[:space:]].*(rm[[:space:]]+-[a-z]*[rf]|git[[:space:]]+reset[[:space:]]+--hard|drop[[:space:]]+table|truncate[[:space:]]+table|mkfs)/) return "wrapped-destructive"
+
+    if (low ~ /^(rm|rmdir|shred)([[:space:]]|$)/) {
+      if (low ~ /^(rm|rmdir|shred)[[:space:]]+.*(\*|\?)/) return "wildcard-delete"
+      if (rlow ~ /^(rm|rmdir|shred)[[:space:]]+.*["\047][^"\047]*(\*|\?)[^"\047]*["\047]/) return "wildcard-delete"
+      has_rec = (low ~ /[[:space:]]-[a-z]*r[a-z]*([[:space:]]|$)|[[:space:]]--recursive([[:space:]]|$)/)
+      if (has_rec) {
+        ntok = split(trim_prefix(raw_seg), toks, /[[:space:]]+/)
+        for (ti = 2; ti <= ntok; ti++) {
+          tv = toks[ti]
+          if (tv ~ /^\$[A-Za-z_][A-Za-z0-9_]*$/) {
+            vn = substr(tv, 2)
+            if (vn in varmap) tv = varmap[vn]
+          }
+          if (is_danger_tok(tv)) return "rm-root-or-cwd"
+        }
+      }
+    }
+
     if (low ~ /^find[[:space:]]+.*([[:space:]]-delete([[:space:]]|$)|[[:space:]]-exec(dir)?[[:space:]]+([^[:space:]]*\/)?rm([[:space:]]|$))/) return "find-delete"
+    if (rlow ~ /^find[[:space:]]+.*-exec(dir)?[[:space:]]+([^[:space:]]*\/)?(sh|bash)[[:space:]].*rm/) return "find-delete"
     if (low ~ /^xargs[[:space:]]+((-[^[:space:]]+[[:space:]]+)*)([^[:space:]]*\/)?rm([[:space:]]|$)/) return "xargs-rm"
-    if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)reset[[:space:]]+.*--hard([[:space:]]|$)/) return "git-reset-hard"
-    if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)clean[[:space:]]+.*([[:space:]]-[a-z]*f|[[:space:]]--force([[:space:]]|$))/) return "git-clean-force"
-    if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)push([[:space:]]+.*)?[[:space:]]+(--force(=true)?|--mirror|-[a-z]*f[a-z]*)([[:space:]]|$)/) return "git-push-force"
-    if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)(checkout|restore)[[:space:]]+.*[[:space:]]\.[\/\\]?([[:space:]]|$)/) return "git-discard-all"
-    if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)stash[[:space:]]+(clear|drop)([[:space:]]|$)/) return "git-stash-drop"
-    if (low ~ /^(terraform|tofu)[[:space:]]+(destroy([[:space:]]|$)|apply[[:space:]]+.*--?destroy([[:space:]]|$))/) return "terraform-destroy"
+
+    if (low ~ /^git([[:space:]]|$)/) {
+      if (rlow ~ /-c[[:space:]]+alias\.[^=[:space:]]+=["\047]?!/) return "git-config-exec"
+      if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)reset[[:space:]]+(.*[[:space:]])?--hard([[:space:]]|$)/) return "git-reset-hard"
+      if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)clean[[:space:]]+(.*[[:space:]])?(-[a-z]*f|--force)([[:space:]]|$)/ && low !~ /[[:space:]](-[a-z]*n|--dry-run)([[:space:]]|$)/) return "git-clean-force"
+      if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)push[[:space:]]+(.*[[:space:]])?(--force(=true)?|--mirror|-[a-z]*f[a-z]*)([[:space:]]|$)/) return "git-push-force"
+      if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)push[[:space:]]+(.*[[:space:]])?(--delete|-d)([[:space:]]|$)/) return "git-push-delete"
+      if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)switch[[:space:]]+(.*[[:space:]])?(-f|--force|--discard-changes)([[:space:]]|$)/) return "git-switch-force"
+      if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)checkout[[:space:]]+(.*[[:space:]])?(-f|--force)([[:space:]]|$)/) return "git-checkout-force"
+      if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)checkout[[:space:]]+(.*[[:space:]])?(\.[\/\\]?|:\/|:)([[:space:]]|$)/ && low !~ /[[:space:]](-p|--patch)([[:space:]]|$)/) return "git-discard-all"
+      if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)restore[[:space:]]+(.*[[:space:]])?(\.[\/\\]?|:\/|:)([[:space:]]|$)/) {
+        if ((norm !~ /[[:space:]](--staged|-S)([[:space:]]|$)/) || (norm ~ /[[:space:]](--worktree|-W)([[:space:]]|$)/)) return "git-discard-all"
+      }
+      if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)stash[[:space:]]+(clear|drop)([[:space:]]|$)/) return "git-stash-drop"
+      if (norm ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)branch[[:space:]]+(.*[[:space:]])?-D([[:space:]]|$)/) return "git-branch-force-delete"
+      if (low ~ /^git[[:space:]]+((-[cC][[:space:]]+[^[:space:]]+[[:space:]]+|--[a-z-]+(=[^[:space:]]+)?[[:space:]]+)*)branch[[:space:]]+(.*[[:space:]])?(-d|--delete)([[:space:]]|$)/ && low ~ /[[:space:]](-f|--force)([[:space:]]|$)/) return "git-branch-force-delete"
+    }
+
+    if (low ~ /^(terraform|tofu)[[:space:]]+(destroy([[:space:]]|$)|apply[[:space:]]+(.*[[:space:]])?--?destroy([[:space:]]|$))/) return "terraform-destroy"
+    if (low ~ /^mkfs/) return "disk-format"
+    if (low ~ /^dd[[:space:]]+(.*[[:space:]])?of=\/dev\// && low !~ /of=\/dev\/null([[:space:]]|$)/) return "disk-wipe"
+    if (norm ~ /^chmod[[:space:]]+(.*[[:space:]])?(-[a-zA-Z]*R|--recursive)[[:space:]]+(.*[[:space:]])?\/\*?([[:space:]]|$)/) return "chmod-root"
 
     if (low !~ /^(echo|printf|grep|egrep|fgrep|rg|git|curl|wget|python|python3|node|pytest|cd|cat)([[:space:]]|$)/) {
       if (rlow ~ /(^|[^a-z0-9_])drop[[:space:]]+(table|database|schema)([^a-z0-9_]|$)/) return "sql-drop"
@@ -123,13 +221,16 @@ REASON="$(printf '%s\n' "$CMD" | awk '
     return ""
   }
 
-  {
-    sub(/\r$/, "")
-    if ($0 ~ /^[[:space:]]*$/) next
-    cl = strip_quotes($0)
-    # Split on &&, ||, ;, | using portable awk gsub
-    raw_tmp = $0
-    cl_tmp = cl
+  function process_logical_line(line,   cl, raw_tmp, cl_tmp, n_cl, n_raw, k, rseg, reason) {
+    if (line ~ /^[[:space:]]*$/) return ""
+    cl = strip_quotes(line)
+    # Cross-pipe checks
+    if (tolower(cl) ~ /base64[[:space:]]+(-d|--decode)[[:space:]]*\|[[:space:]]*(sh|bash|zsh|dash)([[:space:]]|$)/) return "encoded-shell-pipe"
+    if (tolower(cl) ~ /\|[[:space:]]*(psql|mysql|mariadb|sqlite3|sqlcmd)([[:space:]]|$)/) {
+      if (tolower(line) ~ /(drop[[:space:]]+(table|database|schema)|truncate[[:space:]]+(table[[:space:]]+)?[a-z_"`\[])/) return "sql-stdin-pipe"
+      if (tolower(cl) ~ /cat[[:space:]].*\.sql[[:space:]]*\|/) return "sql-stdin-pipe"
+    }
+    raw_tmp = line; cl_tmp = cl
     gsub(/&&|\|\||[;|]/, "\037", cl_tmp)
     gsub(/&&|\|\||[;|]/, "\037", raw_tmp)
     n_cl = split(cl_tmp, cl_segs, "\037")
@@ -137,10 +238,60 @@ REASON="$(printf '%s\n' "$CMD" | awk '
     for (k = 1; k <= n_cl; k++) {
       rseg = (k <= n_raw ? raw_segs[k] : "")
       reason = check_seg(rseg, cl_segs[k])
-      if (reason != "") {
-        print reason
-        exit 0
+      if (reason != "") return reason
+    }
+    return ""
+  }
+
+  BEGIN { in_hd = 0; hd_tag = ""; hd_sql = 0; hd_sh = 0; q_sq = 0; q_dq = 0; q_buf = "" }
+  {
+    sub(/\r$/, "")
+    # Heredoc body handling
+    if (in_hd) {
+      t = $0; gsub(/^[[:space:]]+|[[:space:]]+$/, "", t)
+      if (t == hd_tag) { in_hd = 0; hd_tag = ""; hd_sql = 0; hd_sh = 0; next }
+      if (hd_sql && tolower($0) ~ /(drop[[:space:]]+(table|database|schema)|truncate[[:space:]]+(table[[:space:]]+)?[a-z_"`\[])/) {
+        print "sql-heredoc"; exit 0
       }
+      if (hd_sh) {
+        r = process_logical_line($0)
+        if (r != "") { print r; exit 0 }
+      }
+      next
+    }
+    # Detect heredoc header when not inside multi-line quote
+    if (!q_sq && !q_dq && match($0, /<<-?[[:space:]]*["\047]?[A-Za-z_][A-Za-z0-9_]*["\047]?/)) {
+      seg = substr($0, RSTART, RLENGTH)
+      sub(/^<<-?[[:space:]]*/, "", seg)
+      gsub(/["\047]/, "", seg)
+      hd_tag = seg; in_hd = 1
+      hd_sql = (tolower($0) ~ /(^|[[:space:];&|])(psql|mysql|mariadb|sqlite3|sqlcmd)([[:space:]]|$)/)
+      hd_sh = (tolower($0) ~ /(^|[[:space:];&|])(sh|bash|zsh|dash)([[:space:]]|$)/)
+      r = process_logical_line($0)
+      if (r != "") { print r; exit 0 }
+      next
+    }
+    # Track multi-line quotes so `git commit -m "...\nrm -rf *\n..."` stays one logical line
+    n = length($0)
+    for (i = 1; i <= n; i++) {
+      c = substr($0, i, 1)
+      if (q_dq && c == "\\" && i < n) { i++; continue }
+      if (c == "\047" && !q_dq) q_sq = !q_sq
+      else if (c == "\"" && !q_sq) q_dq = !q_dq
+    }
+    if (q_sq || q_dq) {
+      q_buf = q_buf $0 " "
+      next
+    }
+    full_line = (q_buf != "" ? q_buf $0 : $0)
+    q_buf = ""
+    r = process_logical_line(full_line)
+    if (r != "") { print r; exit 0 }
+  }
+  END {
+    if (q_buf != "") {
+      r = process_logical_line(q_buf)
+      if (r != "") print r
     }
   }
 ')"

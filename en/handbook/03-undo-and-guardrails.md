@@ -17,7 +17,7 @@
 ## 2. Speed-Bump Hooks + Reversible `_trash_box/` Staging
 
 - **Terminal speed bump**: Markdown warnings fade after context compaction. On **Claude Code**, you can wire [`../guardrails/hooks/README.md`](../guardrails/hooks/README.md) so common wildcard wipes (`rm -rf *.py`, `rm *.py`), `reset --hard`, and `DROP TABLE` exit with `exit 2`.
-  - ⚠️ **Honest boundary**: Regex hooks are only a **first-line speed bump** (they cannot stop equivalent bypasses like `rm -rf src` or `python -c` deletions). **Git checkpoints + your IDE/CLI's native approval prompt remain your true safety net.**
+  - ⚠️ **Honest boundary**: Lexer-based hooks are only a **first-line speed bump** (they cannot stop equivalent bypasses like `rm -rf src` or `python -c` deletions). **Git checkpoints + your IDE/CLI's native approval prompt remain your true safety net.**
 - **Reversible cleanup**: During refactors, move obsolete files into `.gitignore`-d **`_trash_box/`**. Once the new version runs stably for a day or two, delete `_trash_box/` cleanly in one click.
 
 ---

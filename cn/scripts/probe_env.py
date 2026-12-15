@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
 """
-跨平台只读宿主机环境自画像脚本（Probe Host Environment）
-用途：一次性收集 OS、Shell、编码、常用开发工具链及已知平台陷阱，生成本地忽略文件 `.agent-env.local.txt`。
-安全约束：仅使用只读探测；绝不读取环境变量明文、`.env`、密钥、Token 或个人隐私目录。
+跨平台宿主机环境自画像脚本（Probe Host Environment）
+用途：一次性收集 OS、Shell、编码、常用开发工具链及已知平台陷阱，生成本地忽略文件 `.agent-env.local.txt`（默认写盘；加 `--dry-run` 仅输出到终端不写盘）。
+安全约束：
+  1. 绝不读取或向子进程传递用户自定义环境变量、`.env`、密钥、Token 或个人隐私目录（子进程仅继承最小系统白名单 env）。
+  2. 解析工具路径时显式排除当前工作目录（CWD）与 `--workspace` 目录，防止 Windows `shutil.which` 命中仓库根目录恶意 `git.cmd` 造成劫持。
 """
 
 from __future__ import annotations
 
 import argparse
+import ctypes
 import datetime
 import locale
 import os
 import platform
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -33,9 +35,80 @@ TOOL_SPECS: list[tuple[str, list[str], list[str]]] = [
     ("docker", ["docker"], ["--version"]),
 ]
 
+_SAFE_ENV_KEYS_NT = (
+    "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC",
+    "TEMP", "TMP", "SYSTEMDRIVE", "PROGRAMFILES", "PROGRAMFILES(X86)",
+    "LOCALAPPDATA", "USERPROFILE",
+)
+_SAFE_ENV_KEYS_POSIX = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR")
+
+
+def _sanitized_env() -> dict[str, str]:
+    """Build a minimal system-only environment so no user secrets/tokens ever leak to child probes."""
+    keys = _SAFE_ENV_KEYS_NT if os.name == "nt" else _SAFE_ENV_KEYS_POSIX
+    env: dict[str, str] = {}
+    for k in keys:
+        v = os.environ.get(k)
+        if v is not None:
+            env[k] = v
+    if os.name == "nt":
+        env["NoDefaultCurrentDirectoryInExePath"] = "1"
+    return env
+
+
+def _excluded_dirs(workspace_dir: Path | None) -> set[Path]:
+    dirs: set[Path] = set()
+    for cand in (Path.cwd(), workspace_dir):
+        if cand is not None:
+            try:
+                dirs.add(cand.resolve())
+            except Exception:
+                pass
+    return dirs
+
+
+def _safe_which(cmd: str, workspace_dir: Path | None = None) -> str | None:
+    """
+    Resolve an executable strictly from sanitized PATH directories, explicitly excluding
+    CWD, empty PATH entries, `.`, and workspace_dir (mitigates Windows CWD binary hijacking).
+    """
+    path_env = os.environ.get("PATH", "")
+    if not path_env:
+        return None
+    excluded = _excluded_dirs(workspace_dir)
+    path_dirs = path_env.split(os.pathsep)
+
+    if os.name == "nt":
+        pathext_raw = os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD")
+        exts = [e.lower() for e in pathext_raw.split(";") if e.strip()]
+        has_ext = Path(cmd).suffix.lower() in exts
+        names = [cmd] if has_ext else [cmd + ext for ext in exts]
+    else:
+        names = [cmd]
+
+    for raw_dir in path_dirs:
+        entry = raw_dir.strip().strip('"')
+        if not entry or entry in (".", "./", ".\\"):
+            continue
+        try:
+            dir_path = Path(entry).resolve()
+        except Exception:
+            continue
+        if dir_path in excluded or not dir_path.is_dir():
+            continue
+        for nm in names:
+            cand = dir_path / nm
+            try:
+                if cand.is_file():
+                    if os.name == "nt" or os.access(cand, os.X_OK):
+                        return str(cand)
+            except Exception:
+                continue
+    return None
+
 
 def _run_readonly(cmd: list[str], timeout: float = 2.5) -> str:
-    """Run a quick read-only version command and return its first non-empty output line."""
+    """Run a quick read-only version command in an isolated system-only env."""
     try:
         proc = subprocess.run(
             cmd,
@@ -44,6 +117,7 @@ def _run_readonly(cmd: list[str], timeout: float = 2.5) -> str:
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
+            env=_sanitized_env(),
         )
         raw = (proc.stdout or "") + "\n" + (proc.stderr or "")
         for line in raw.splitlines():
@@ -66,37 +140,93 @@ def _detect_os_info() -> str:
     return f"{platform.system()} {platform.release()} ({machine})"
 
 
-def _detect_shell_notes() -> list[str]:
+def _detect_encoding_info() -> list[str]:
+    """Detect Python preferred encoding plus real Windows ANSI/Console codepages (unaffected by PYTHONUTF8=1)."""
+    pref_enc = locale.getpreferredencoding(False)
+    lines = [f"locale_preferred_encoding: {pref_enc}"]
+    if os.name == "nt":
+        try:
+            k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            acp = int(k32.GetACP())
+            con_cp = int(k32.GetConsoleOutputCP())
+            lines.append(f"windows_ansi_codepage: cp{acp}")
+            lines.append(f"windows_console_codepage: cp{con_cp}")
+        except Exception:
+            pass
+    return lines
+
+
+def _find_git_root(workspace_dir: Path) -> Path | None:
+    """Walk upward from workspace_dir to detect a parent Git repository (matches git rev-parse semantics)."""
+    cur = workspace_dir.resolve()
+    for parent in (cur, *cur.parents):
+        if (parent / ".git").exists():
+            return parent
+    return None
+
+
+def _is_ignored_in_gitignore(workspace_dir: Path, filename: str) -> bool:
+    git_root = _find_git_root(workspace_dir)
+    check_roots = [workspace_dir]
+    if git_root and git_root != workspace_dir:
+        check_roots.append(git_root)
+    for root in check_roots:
+        gi = root / ".gitignore"
+        if gi.is_file():
+            try:
+                for line in gi.read_text(encoding="utf-8", errors="replace").splitlines():
+                    s = line.strip()
+                    if s in (filename, "/" + filename, "**/" + filename):
+                        return True
+            except Exception:
+                pass
+    return False
+
+
+def _detect_posix_login_shell() -> str:
+    """Read login shell name via pwd database without touching user environment variables."""
+    try:
+        import pwd
+
+        pw = pwd.getpwuid(os.getuid())
+        if pw.pw_shell:
+            return Path(pw.pw_shell).name
+    except Exception:
+        pass
+    return "sh"
+
+
+def _detect_shell_notes(workspace_dir: Path) -> list[str]:
     """Inspect shell availability and common platform pitfalls without touching secrets."""
     notes: list[str] = []
     if os.name == "nt":
-        ps5 = shutil.which("powershell")
-        pwsh7 = shutil.which("pwsh")
+        ps5 = _safe_which("powershell", workspace_dir)
+        pwsh7 = _safe_which("pwsh", workspace_dir)
         notes.append(f"powershell_5_1: {'available' if ps5 else 'missing'}")
         notes.append(f"pwsh_7: {'available' if pwsh7 else 'missing (do NOT call pwsh)'}")
         if ps5:
-            policy = _run_readonly(["powershell", "-NoProfile", "-Command", "Get-ExecutionPolicy"])
+            policy = _run_readonly([ps5, "-NoProfile", "-Command", "Get-ExecutionPolicy"])
             notes.append(f"powershell_execution_policy: {policy}")
             if "Restricted" in policy or "AllSigned" in policy:
                 notes.append("pitfall_ps_wrapper: npm/pnpm .ps1 wrappers may be blocked -> use npm.cmd / pnpm.cmd")
         notes.append("pitfall_ps5_encoding: PowerShell 5.1 misreads UTF-8 without BOM -> prefer .py / .mjs for text processing")
         notes.append("pitfall_ps5_syntax: PowerShell 5.1 does not support '&&' chaining -> use separate lines or ';'")
     else:
-        shell_bin = Path(os.environ.get("SHELL", "/bin/sh")).name
+        shell_bin = _detect_posix_login_shell()
         notes.append(f"default_shell_name: {shell_bin}")
         notes.append("line_ending: LF")
     return notes
 
 
-def _detect_tools() -> tuple[list[str], list[str]]:
-    """Probe installed CLI toolchains and record available versions vs missing binaries."""
+def _detect_tools(workspace_dir: Path) -> tuple[list[str], list[str]]:
+    """Probe installed CLI toolchains from sanitized PATH only (never CWD/workspace)."""
     found: list[str] = []
     missing: list[str] = []
     for label, candidates, args in TOOL_SPECS:
         exe_path = None
         used_cmd = ""
         for cand in candidates:
-            resolved = shutil.which(cand)
+            resolved = _safe_which(cand, workspace_dir)
             if resolved:
                 exe_path = resolved
                 used_cmd = cand
@@ -114,20 +244,20 @@ def build_profile(workspace_dir: Path) -> str:
     now_str = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %z")
     sys_info = _detect_os_info()
     py_ver = platform.python_version()
-    pref_enc = locale.getpreferredencoding(False)
-    has_git_repo = (workspace_dir / ".git").exists()
+    enc_lines = _detect_encoding_info()
+    git_root = _find_git_root(workspace_dir)
 
-    shell_notes = _detect_shell_notes()
-    found_tools, missing_tools = _detect_tools()
+    shell_notes = _detect_shell_notes(workspace_dir)
+    found_tools, missing_tools = _detect_tools(workspace_dir)
 
     lines = [
         "# .agent-env.local.txt (LOCAL ONLY - DO NOT COMMIT TO GIT)",
-        "# 更新暗号: 对 AI 发送 `同步本地环境` 或 `/sync-env` 即可重跑本档案。",
+        "# 更新暗号: 对 AI 发送 `同步本地环境` 或 `/sync-env` 即可重跑本档案（加 `--dry-run` 仅打印不写盘）。",
         f"generated_at: {now_str}",
         f"os: {sys_info}",
         f"python_runtime: {py_ver}",
-        f"locale_preferred_encoding: {pref_enc}",
-        f"workspace_git_initialized: {'YES' if has_git_repo else 'NO (WARNING: run git init before letting AI edit files!)'}",
+        *enc_lines,
+        f"workspace_git_initialized: {'YES' if git_root else 'NO (WARNING: run git init before letting AI edit files!)'}",
         "",
         "[shell_and_platform_notes]",
         *[f"- {item}" for item in shell_notes],
@@ -142,40 +272,62 @@ def build_profile(workspace_dir: Path) -> str:
     return "\n".join(lines)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
     parser = argparse.ArgumentParser(description="Generate local-only host environment profile for AI coding agents.")
     parser.add_argument(
         "--output",
-        default=".agent-env.local.txt",
-        help="Output file path (default: .agent-env.local.txt in current working directory)",
+        default=None,
+        help="Output file path (default: <workspace>/.agent-env.local.txt)",
     )
     parser.add_argument(
         "--workspace",
         default=None,
-        help="Target workspace directory to check for .git (default: current working directory)",
+        help="Target workspace directory to check for .git and write default output (default: CWD)",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Print profile to stdout without writing file",
+        help="Print profile to stdout without writing any file",
     )
-    args = parser.parse_args()
+    parser.add_argument(
+        "--no-clobber",
+        action="store_true",
+        help="Fail instead of overwriting an existing output file",
+    )
+    args = parser.parse_args(argv)
 
-    out_path = Path(args.output).resolve()
     ws_dir = Path(args.workspace).resolve() if args.workspace else Path.cwd().resolve()
+    if args.output is None:
+        out_path = (ws_dir / ".agent-env.local.txt").resolve()
+    else:
+        raw_out = Path(args.output)
+        out_path = raw_out.resolve() if raw_out.is_absolute() else (ws_dir / raw_out).resolve()
+
     content = build_profile(ws_dir)
 
     if args.dry_run:
         print(content)
         return 0
 
+    existed = out_path.exists()
+    if existed and args.no_clobber:
+        print(f"ERROR: output already exists (--no-clobber): {out_path}", file=sys.stderr)
+        return 1
+
+    if not _is_ignored_in_gitignore(ws_dir, out_path.name):
+        print(
+            f"WARNING: `{out_path.name}` is not listed in .gitignore; add it before committing.",
+            file=sys.stderr,
+        )
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(content, encoding="utf-8", newline="\n")
     size_bytes = out_path.stat().st_size
-    print(f"OK: wrote {out_path.name} ({size_bytes} bytes)")
+    note = " (overwrote existing file)" if existed else ""
+    print(f"OK: wrote {out_path} ({size_bytes} bytes){note}")
     return 0
 
 

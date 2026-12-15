@@ -9,4 +9,4 @@
 3. **Report Only Verified Facts; Admit Unknowns**  
    Copy paths and symbols verbatim from source—never invent APIs, and verify scan scope before claiming *"not found"*. **Whenever files or configs were modified**, end briefly with: **files changed · exact test command & outcome · uncovered scope** (mock tests do not replace real-app checks).
 4. **Live Code > Stale Docs; Keep New Traps Cold**  
-   Treat untouched docs as reference only and verify against live source code. Log project-specific traps in cold `docs/lessons.md` rather than bloating this file. If `scripts/probe_env.py` is present, run it on OS/toolchain errors or `/sync-env` to refresh the local host profile.
+   Treat untouched docs as reference only and verify against live source code. Log project-specific traps in cold `docs/lessons.md` rather than bloating this file. If `scripts/probe_env.py` is present, run it on OS/toolchain errors or `/sync-env` to refresh the local host profile (pass `--dry-run` for stdout-only preview).

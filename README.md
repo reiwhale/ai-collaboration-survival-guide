@@ -11,8 +11,8 @@
 [![Code & Templates: MIT](https://img.shields.io/badge/Code_%26_Templates-MIT-blue.svg)](LICENSE)
 [![Handbook: CC BY-SA 4.0](https://img.shields.io/badge/Handbook-CC_BY--SA_4.0-lightgrey.svg)](LICENSE-DOCS)
 ![Lite Rules](https://img.shields.io/badge/Lite-2.0_KB_%2F_12_lines-blue)
-![Hooks](https://img.shields.io/badge/Hooks-741_assertions_%7C_0_failures-brightgreen)
-[![Research](https://img.shields.io/badge/Research-526K_2x2_Ablation_%28150_trials%29-purple)](research/README.md)
+![Hooks](https://img.shields.io/badge/Hooks-1397_Win_%2F_1167_Unix_%7C_0_failures-brightgreen)
+[![Research](https://img.shields.io/badge/Research-526K_2x2_%28100%29_%2B_340K_Pilot_%2850%29-purple)](research/README.md)
 
 <h3>
   <a href="cn/README.md">🇨🇳 进入简体中文版（Chinese Edition）</a>
@@ -26,9 +26,9 @@
 
 ---
 
-A **~2.0 KB / 12-line zero-friction rule kit** + self-contained **Agent Skill** + **5 practical lessons** + **cross-platform PreToolUse speed-bump hooks** (zero-dependency Python lexer + POSIX `awk` / PowerShell fallbacks, verified by 741 automated assertions) for safe human-AI coding collaboration.
+A **~2.0 KB / 12-line zero-friction rule kit** + self-contained **Agent Skill** + **5 practical lessons** + **cross-platform PreToolUse speed-bump hooks** (zero-dependency Python lexer + POSIX `awk` / PowerShell fallbacks, verified by 1,397 Windows / 1,167 Unix assertions with `stderr` validation) for safe human-AI coding collaboration.
 
-一套 **约 2.0 KB / 12 行零磨擦防翻车规则** + 独立自包含 **Agent Skill** + **五堂人机对齐实战课** + **跨平台终端防手滑钩子**（零依赖 Python 状态机核心 + POSIX `awk` / PowerShell 自动兜底，741 项自动化断言实测 0 失败）。
+一套 **约 2.0 KB / 12 行零磨擦防翻车规则** + 独立自包含 **Agent Skill** + **五堂人机对齐实战课** + **跨平台终端防手滑钩子**（零依赖 Python 状态机核心 + POSIX `awk` / PowerShell 自动兜底，Windows 1,397 项 / Unix 1,167 项带 `stderr` 验真的自动化断言 0 失败）。
 
 ## Directory Overview · 目录总览
 
@@ -39,7 +39,7 @@ A **~2.0 KB / 12-line zero-friction rule kit** + self-contained **Agent Skill** 
 │   ├── handbook/         人机协同实战五课（对齐 / 排错 / 后悔药 / 防糊弄 / 审计）
 │   ├── templates/        AGENTS.lite.md（~2.0 KB）、Strict、LESSONS、MODEL_FIT
 │   ├── skills/           中文自包含 Agent Skill（skills/ai-survival-guard/SKILL.md）
-│   ├── guardrails/       Git 保命速查表 + 跨平台 Hook（py/ps1/sh）+ 样例 + 741 断言测试集
+│   ├── guardrails/       Git 保命速查表 + 跨平台 Hook（py/ps1/sh）+ 样例 + 1,397 项断言测试集
 │   └── scripts/          宿主机环境只读探测脚本（probe_env.py）
 │
 ├── en/                 🇺🇸 Self-contained English Edition -> en/README.md
@@ -50,7 +50,7 @@ A **~2.0 KB / 12-line zero-friction rule kit** + self-contained **Agent Skill** 
 │   ├── guardrails/       Git undo cheatsheet + cross-platform hooks (py/ps1/sh) + examples + tests
 │   └── scripts/          Read-only host environment probe (probe_env.py)
 │
-├── research/           🔬 526K 2×2 消融实证研究报告与 150 局复现包 -> research/README.md
+├── research/           🔬 526K 2×2 消融（100 局）+ 340K 前期预实验（50 局，合计 150 局 / 147 有效判分）-> research/README.md
 │   ├── paper-2x2-526k.{zh,en}.md   中英双语完整实证论文（含 8 篇参考文献）
 │   ├── scripts/        脱敏复现脚本（run_ablation_526k.py）与一键离线验真（verify_results.py）
 │   └── data/           150 局全脱敏原始 JSONL 实验日志（~190 KB）
